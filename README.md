@@ -184,13 +184,21 @@ These targets are either [inferred automatically](https://nx.dev/concepts/inferr
 
 ## Versioning and releasing
 
-To version and release the library use
+Releases run from GitHub Actions: **Actions → Release → Run workflow**.
+
+- **specifier**: `auto` (default) derives the bump per package from conventional commits since its last `<package>@<version>` tag (`fix:` → patch, `feat:` → minor, `!`/`BREAKING CHANGE` → major). Packages without changes are skipped. You can also force `patch`, `minor`, `major` or `prerelease`.
+- **projects**: optionally limit the release, e.g. `@dxworks/cli`.
+- **dry_run**: on by default. Run it once to check the plan, then run again with it unchecked.
+
+A real run lints, tests and builds, bumps the versions, commits `chore(release): publish ...` to `main`, tags `<package>@<version>`, creates GitHub releases with the changelog, and publishes to npm.
+
+One-time setup: create an `npm` environment under **Settings → Environments** with an `NPM_TOKEN` secret (an npm granular access token with publish rights on `@dxworks`). Optionally add required reviewers to approve each release.
+
+To preview locally:
 
 ```
-npx nx release
+pnpm nx release --dry-run --skip-publish
 ```
-
-Pass `--dry-run` to see what would happen without actually releasing the library.
 
 [Learn more about Nx release &raquo;](https://nx.dev/features/manage-releases?utm_source=nx_project&utm_medium=readme&utm_campaign=nx_projects)
 
