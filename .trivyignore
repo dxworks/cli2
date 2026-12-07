@@ -1,0 +1,4 @@
+# Vulnerabilities accepted by the Security workflow (Trivy).
+# One ID per line, with a comment saying why and until when, e.g.:
+#
+# CVE-2026-00000  # dev-only, not reachable; remove once eslint ships a fix (2027-01-31)
