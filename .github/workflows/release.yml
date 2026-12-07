@@ -1,0 +1,79 @@
+name: Release
+
+# Manually triggered release of the monorepo packages with `nx release`:
+# version bump (from conventional commits by default) -> commit + tags ->
+# GitHub releases -> npm publish. Only packages with changes since their last
+# `<package>@<version>` tag are released.
+
+on:
+  workflow_dispatch:
+    inputs:
+      specifier:
+        description: 'Version bump. "auto" derives it per package from conventional commits (fix -> patch, feat -> minor, breaking -> major).'
+        type: choice
+        options: [auto, patch, minor, major, prerelease]
+        default: auto
+      projects:
+        description: 'Comma-separated packages to release, e.g. "@dxworks/cli". Empty = all packages with changes.'
+        type: string
+        default: ''
+      dry_run:
+        description: 'Dry run: show what would be released without committing, tagging or publishing.'
+        type: boolean
+        default: true
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+permissions:
+  contents: write # push the release commit and tags, create GitHub releases
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    # NPM_TOKEN lives in this environment. Its required reviewers approve each
+    # release, and its branch rule limits it to main.
+    environment: release
+    env:
+      HUSKY: '0' # no git hooks for the release commit
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0 # nx release needs the full history and tags
+          filter: tree:0
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.5.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          registry-url: https://registry.npmjs.org
+
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm lint
+      - run: pnpm test
+
+      - name: Configure git
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+      - name: Release
+        env:
+          SPECIFIER: ${{ inputs.specifier }}
+          PROJECTS: ${{ inputs.projects }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # GitHub releases
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }} # npm publish
+        run: |
+          args=(--yes --verbose)
+          [ "$SPECIFIER" != "auto" ] && args=("$SPECIFIER" "${args[@]}")
+          [ -n "$PROJECTS" ] && args+=("--projects=$PROJECTS")
+          [ "$DRY_RUN" = "true" ] && args+=(--dry-run)
+          pnpm nx release "${args[@]}"
