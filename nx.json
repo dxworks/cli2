@@ -38,7 +38,7 @@
       }
     },
     "git": {
-      "commitMessage": "chore(release): publish {projectName}@{version}"
+      "commitMessage": "chore(release): publish"
     }
   },
   "pluginsConfig": {
