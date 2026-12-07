@@ -192,7 +192,7 @@ Releases run from GitHub Actions: **Actions → Release → Run workflow**.
 
 A real run lints, tests and builds, bumps the versions, commits `chore(release): publish ...` to `main`, tags `<package>@<version>`, creates GitHub releases with the changelog, and publishes to npm.
 
-One-time setup: create a `release` environment under **Settings → Environments** with required reviewers (the people allowed to release), deployment branches limited to `main`, and an `NPM_TOKEN` environment secret (an npm granular access token with publish rights on `@dxworks`). Each run waits for approval from one of the reviewers before it can use the token.
+One-time setup: create a `release` environment under **Settings → Environments** with required reviewers (the people allowed to release), deployment branches limited to `main`, and an `NPM_TOKEN` environment secret (an npm granular access token with publish rights on `@dxworks`). Each run waits for approval from one of the reviewers before it can use the token. The release commit and tags are pushed with a deploy key, so they get past the `main` ruleset: add a write-enabled deploy key (Settings → Deploy keys), store its private key as the `RELEASE_DEPLOY_KEY` secret in the `release` environment, and add _Deploy keys_ to the ruleset's bypass list.
 
 To preview locally:
 
