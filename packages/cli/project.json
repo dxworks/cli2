@@ -3,8 +3,13 @@
   "targets": {
     "build": {
       "options": {
-        "command": "tsc --build tsconfig.lib.json && cp -r src/assets dist/assets"
-      }
+        "command": "tsc --build tsconfig.lib.json && node -e \"require('node:fs').cpSync('src/assets','dist/assets',{recursive:true})\""
+      },
+      "outputs": [
+        "{projectRoot}/dist/**/*.{js,cjs,mjs,jsx,d.ts,d.cts,d.mts}{,.map}",
+        "{projectRoot}/dist/tsconfig.lib.tsbuildinfo",
+        "{projectRoot}/dist/assets"
+      ]
     }
   }
 }

@@ -17,11 +17,6 @@ const __dirname = path.dirname(__filename);
 const packageJsonPath = path.resolve(__dirname, '../package.json');
 const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf-8'));
 
-interface PluginCommandConfig {
-  command: string;
-  file: string;
-}
-
 /**
  * Check if a command has basic Commander methods
  */
@@ -132,7 +127,7 @@ async function loadPluginCommands(cli: Command): Promise<void> {
   for (const plugin of Object.keys(dependencies)) {
     try {
       const pluginPkg = pluginPackageJson(plugin);
-      const commands: PluginCommandConfig[] = pluginPkg?.dxw?.commands;
+      const commands = pluginPkg.dxw?.commands;
 
       if (commands) {
         for (const c of commands) {

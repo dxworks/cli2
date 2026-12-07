@@ -20,12 +20,24 @@ export const pluginsFolder = path.resolve(dxwFolder, 'plugins');
 // Plugins package.json path
 export const pluginsPackage = path.resolve(pluginsFolder, 'package.json');
 
+export interface PluginCommandConfig {
+  command: string;
+  file: string;
+}
+
+export interface PluginPackageJson {
+  name?: string;
+  version?: string;
+  dxw?: { commands?: PluginCommandConfig[] };
+  [key: string]: unknown;
+}
+
 /**
  * Get package.json for a specific plugin
  * @param module - Plugin module name
  * @returns Parsed package.json
  */
-export function pluginPackageJson(module: string): any {
+export function pluginPackageJson(module: string): PluginPackageJson {
   return JSON.parse(
     readFileSync(
       path.resolve(pluginsFolder, 'node_modules', module, 'package.json'),

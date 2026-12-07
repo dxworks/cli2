@@ -59,12 +59,11 @@
     "yaml": "^2.9.1"
   },
   "scripts": {
-    "postbuild": "copyfiles -u 1 \"src/assets/**/*\" dist"
+    "postbuild": "node -e \"require('node:fs').cpSync('src/assets','dist/assets',{recursive:true})\""
   },
   "devDependencies": {
     "@types/cli-progress": "^3.11.6",
     "@types/semver": "^7.8.0",
-    "@types/string-template": "^1.0.7",
-    "copyfiles": "^2.4.1"
+    "@types/string-template": "^1.0.7"
   }
 }
