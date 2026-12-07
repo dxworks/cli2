@@ -32,9 +32,6 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
-    # Holds the NPM_TOKEN secret. Add required reviewers to the environment to
-    # get a manual approval step before anything is published.
-    environment: npm
     env:
       HUSKY: '0' # no git hooks for the release commit
     steps:

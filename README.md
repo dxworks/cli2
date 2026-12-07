@@ -192,7 +192,7 @@ Releases run from GitHub Actions: **Actions → Release → Run workflow**.
 
 A real run lints, tests and builds, bumps the versions, commits `chore(release): publish ...` to `main`, tags `<package>@<version>`, creates GitHub releases with the changelog, and publishes to npm.
 
-One-time setup: create an `npm` environment under **Settings → Environments** with an `NPM_TOKEN` secret (an npm granular access token with publish rights on `@dxworks`). Optionally add required reviewers to approve each release.
+One-time setup: add a repository secret `NPM_TOKEN` under **Settings → Secrets and variables → Actions** (an npm granular access token with publish rights on `@dxworks`).
 
 To preview locally:
 
