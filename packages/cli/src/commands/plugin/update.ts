@@ -1,7 +1,6 @@
 import { Command } from 'commander';
-import { spawnSync } from 'node:child_process';
+import { log } from '@dxworks/common/src/logging.js';
 import { npm } from '../../npm.js';
-import { ncuPath, pluginsFolder } from '../../utils.js';
 
 export const pluginUpdate = new Command()
   .name('update')
@@ -28,12 +27,14 @@ async function updatePlugins(
 ): Promise<void> {
   if (!plugins || plugins.length === 0) {
     if (options.latest) {
-      spawnSync(ncuPath, ['-u'], {
-        cwd: pluginsFolder,
-        stdio: 'inherit',
-        shell: true,
-      });
-      npm.install();
+      // Same effect as `ncu -u && npm install`: bump every installed plugin to
+      // its latest version and save the new range in package.json.
+      const installed = Object.keys(npm.list().dependencies ?? {});
+      if (installed.length === 0) {
+        log.info('No plugins are installed!');
+        return;
+      }
+      npm.install(installed.map((plugin) => `${plugin}@latest`).join(' '));
     } else {
       npm.update();
     }

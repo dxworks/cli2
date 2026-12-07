@@ -1,8 +1,7 @@
 import path from 'node:path';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { execSync } from 'node:child_process';
-import { homedir, platform } from 'node:os';
+import { homedir } from 'node:os';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -20,33 +19,6 @@ export const pluginsFolder = path.resolve(dxwFolder, 'plugins');
 
 // Plugins package.json path
 export const pluginsPackage = path.resolve(pluginsFolder, 'package.json');
-
-/**
- * Get the path to an executable binary
- * @param exe - Name of the executable
- * @returns Path to the executable
- */
-function getBin(exe: string): string {
-  const lookupCommand = platform() === 'win32' ? 'where' : 'which';
-
-  try {
-    const found = execSync(`${lookupCommand} ${exe}`, {
-      encoding: 'utf-8',
-    })
-      .trim()
-      .split(/\r?\n/)[0];
-
-    return found || exe;
-  } catch {
-    return exe; // Fallback to just the name if lookup fails
-  }
-}
-
-// Path to npm executable
-export const npmExePath = getBin('npm');
-
-// Path to ncu (npm-check-updates) executable
-export const ncuPath = getBin('ncu');
 
 /**
  * Get package.json for a specific plugin

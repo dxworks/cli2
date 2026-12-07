@@ -8,7 +8,7 @@ const mockLog = {
 };
 const mockUpdateDxworksHub = vi.fn();
 const mockNpmList = vi.fn();
-const mockNpmInfo = vi.fn();
+const mockFetchLatest = vi.fn();
 
 // Mock dependencies
 vi.mock('node:fs', () => ({
@@ -38,7 +38,12 @@ vi.mock('node:child_process', () => ({
 vi.mock('../../../npm.js', () => ({
   npm: {
     list: mockNpmList,
-    info: mockNpmInfo,
+  },
+}));
+
+vi.mock('../../../registry.js', () => ({
+  registry: {
+    fetchLatestManifest: mockFetchLatest,
   },
 }));
 
@@ -52,9 +57,8 @@ vi.mock('@dxworks/common/src/dxworks-hub.js', () => ({
 }));
 
 // Import after mocking
-const { pluginList, getPluginInfo, getAllAvailablePlugins } = await import(
-  '../../../commands/plugin/list.js'
-);
+const { pluginList, getPluginInfo, getAllAvailablePlugins } =
+  await import('../../../commands/plugin/list.js');
 
 describe('plugin list command', () => {
   beforeEach(() => {
@@ -81,13 +85,13 @@ describe('plugin list command', () => {
   });
 
   describe('getPluginInfo', () => {
-    it('should return plugin info with thumbsdown emoji when not installed', () => {
-      mockNpmInfo.mockReturnValue({
+    it('should return plugin info with thumbsdown emoji when not installed', async () => {
+      mockFetchLatest.mockResolvedValue({
         description: 'Test plugin',
-        'dist-tags': { latest: '2.0.0' },
+        version: '2.0.0',
       });
 
-      const result = getPluginInfo('@dxworks/plugin-a', undefined, []);
+      const result = await getPluginInfo('@dxworks/plugin-a', undefined, []);
 
       expect(result).toBeDefined();
       expect(result?.name).toBe('@dxworks/plugin-a');
@@ -96,48 +100,50 @@ describe('plugin list command', () => {
       expect(result?.installed).toContain('$ dxw plugin i');
     });
 
-    it('should return plugin info with tada emoji when version matches', () => {
-      mockNpmInfo.mockReturnValue({
+    it('should return plugin info with tada emoji when version matches', async () => {
+      mockFetchLatest.mockResolvedValue({
         description: 'Test plugin',
-        'dist-tags': { latest: '1.0.0' },
+        version: '1.0.0',
       });
 
       const installedPlugins = {
         '@dxworks/plugin-a': { version: '1.0.0' },
       };
 
-      const result = getPluginInfo('@dxworks/plugin-a', installedPlugins, [
+      const result = await getPluginInfo(
         '@dxworks/plugin-a',
-      ]);
+        installedPlugins,
+        ['@dxworks/plugin-a'],
+      );
 
       expect(result).toBeDefined();
       expect(result?.installed).toContain('1.0.0');
     });
 
-    it('should return plugin info with thumbsup emoji when same major version', () => {
-      mockNpmInfo.mockReturnValue({
+    it('should return plugin info with thumbsup emoji when same major version', async () => {
+      mockFetchLatest.mockResolvedValue({
         description: 'Test plugin',
-        'dist-tags': { latest: '1.5.0' },
+        version: '1.5.0',
       });
 
       const installedPlugins = {
         '@dxworks/plugin-a': { version: '1.0.0' },
       };
 
-      const result = getPluginInfo('@dxworks/plugin-a', installedPlugins, [
+      const result = await getPluginInfo(
         '@dxworks/plugin-a',
-      ]);
+        installedPlugins,
+        ['@dxworks/plugin-a'],
+      );
 
       expect(result).toBeDefined();
       expect(result?.installed).toContain('1.0.0');
     });
 
-    it('should return null and log error when npm info fails', () => {
-      mockNpmInfo.mockImplementation(() => {
-        throw new Error('Not found');
-      });
+    it('should return null and log error when the registry lookup fails', async () => {
+      mockFetchLatest.mockRejectedValue(new Error('Not found'));
 
-      const result = getPluginInfo('@dxworks/plugin-a', undefined, []);
+      const result = await getPluginInfo('@dxworks/plugin-a', undefined, []);
 
       expect(result).toBeNull();
       expect(mockLog.error).toHaveBeenCalled();
@@ -145,44 +151,41 @@ describe('plugin list command', () => {
   });
 
   describe('getAllAvailablePlugins', () => {
-    it('should return available plugins from hub', () => {
+    it('should return available plugins from hub', async () => {
       mockNpmList.mockReturnValue({ dependencies: {} });
-      mockNpmInfo.mockReturnValue({
+      mockFetchLatest.mockResolvedValue({
         description: 'Test plugin',
-        'dist-tags': { latest: '1.0.0' },
+        version: '1.0.0',
       });
 
-      const result = getAllAvailablePlugins({});
+      const result = await getAllAvailablePlugins({});
 
       expect(result).toBeDefined();
       expect(Object.keys(result).length).toBeGreaterThan(0);
     });
 
-    it('should handle empty installed plugins', () => {
+    it('should handle empty installed plugins', async () => {
       mockNpmList.mockReturnValue({ dependencies: undefined });
-      mockNpmInfo.mockReturnValue({
+      mockFetchLatest.mockResolvedValue({
         description: 'Test plugin',
-        'dist-tags': { latest: '1.0.0' },
+        version: '1.0.0',
       });
 
-      const result = getAllAvailablePlugins(undefined);
+      const result = await getAllAvailablePlugins(undefined);
 
       expect(result).toBeDefined();
     });
 
-    it('should filter out null plugin info', () => {
+    it('should filter out null plugin info', async () => {
       mockNpmList.mockReturnValue({ dependencies: {} });
-      mockNpmInfo.mockImplementation((plugin: string) => {
+      mockFetchLatest.mockImplementation(async (plugin: string) => {
         if (plugin === '@dxworks/plugin-a') {
           throw new Error('Not found');
         }
-        return {
-          description: 'Test plugin',
-          'dist-tags': { latest: '1.0.0' },
-        };
+        return { description: 'Test plugin', version: '1.0.0' };
       });
 
-      const result = getAllAvailablePlugins({});
+      const result = await getAllAvailablePlugins({});
 
       // Only plugin-b should be returned since plugin-a throws
       expect(Object.keys(result)).toContain('@dxworks/plugin-b');

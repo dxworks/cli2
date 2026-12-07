@@ -8,6 +8,7 @@ import {
   dxworksHubDir,
 } from '@dxworks/common/src/dxworks-hub.js';
 import { npm, type NpmListDependencies } from '../../npm.js';
+import { registry } from '../../registry.js';
 import { emojify } from 'node-emoji';
 import { SemVer } from 'semver';
 
@@ -48,7 +49,7 @@ async function listPlugins(options: { available?: boolean }): Promise<void> {
   } else {
     await updateDxworksHub();
     log.info('These are all officially supported dxw plugins:');
-    const tabularData = getAllAvailablePlugins(installedPlugins);
+    const tabularData = await getAllAvailablePlugins(installedPlugins);
     console.table(tabularData, ['description', 'latest', 'installed']);
     log.info(
       `Run ${chalk.yellow('dxw plugin outdated')} for a list of all outdated installed plugins.`,
@@ -56,14 +57,14 @@ async function listPlugins(options: { available?: boolean }): Promise<void> {
   }
 }
 
-export function getPluginInfo(
+export async function getPluginInfo(
   plugin: string,
   installedPlugins: NpmListDependencies | undefined,
   installedPluginNames: string[],
-): PluginInfo | null {
+): Promise<PluginInfo | null> {
   try {
-    const pluginInfo = npm.info(plugin);
-    const latestVersion = pluginInfo['dist-tags'].latest;
+    const pluginInfo = await registry.fetchLatestManifest(plugin);
+    const latestVersion = pluginInfo.version;
     const installedPluginVersion = installedPlugins
       ? installedPlugins[plugin]?.version
       : '';
@@ -85,7 +86,7 @@ export function getPluginInfo(
 
     return {
       name: plugin,
-      description: pluginInfo.description,
+      description: pluginInfo.description ?? '',
       latest: latestVersion,
       installed: installedPluginNames.includes(plugin)
         ? `${_emoji} ${installedPlugins![plugin].version}`
@@ -97,9 +98,9 @@ export function getPluginInfo(
   }
 }
 
-export function getAllAvailablePlugins(
+export async function getAllAvailablePlugins(
   installedPlugins: NpmListDependencies | undefined = npm.list().dependencies,
-): Record<string, PluginInfo> {
+): Promise<Record<string, PluginInfo>> {
   const pluginsFile = path.resolve(dxworksHubDir, 'cli-plugins.json');
   const cliPluginsJSON = JSON.parse(
     readFileSync(pluginsFile).toString(),
@@ -108,10 +109,13 @@ export function getAllAvailablePlugins(
     ? Object.keys(installedPlugins)
     : [];
 
-  return cliPluginsJSON.plugins
-    .map((plugin) =>
+  const pluginInfos = await Promise.all(
+    cliPluginsJSON.plugins.map((plugin) =>
       getPluginInfo(plugin, installedPlugins, installedPluginNames),
-    )
+    ),
+  );
+
+  return pluginInfos
     .filter((it): it is PluginInfo => it !== null)
     .reduce(
       (acc, item) => ({ ...acc, [item.name]: item }),

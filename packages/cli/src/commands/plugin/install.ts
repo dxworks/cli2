@@ -33,7 +33,7 @@ async function installPlugins(
   plugins: string[],
   options: InstallOptions,
 ): Promise<void> {
-  const allPlugins = getAllAvailablePlugins();
+  const allPlugins = await getAllAvailablePlugins();
   const allPluginNames = Object.keys(allPlugins);
 
   const pluginsToInstall = options.all ? allPluginNames : plugins;

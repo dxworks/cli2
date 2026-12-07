@@ -8,7 +8,7 @@ const mockLog = {
 };
 const mockNpmInstall = vi.fn();
 const mockNpmList = vi.fn();
-const mockNpmInfo = vi.fn();
+const mockFetchLatest = vi.fn();
 
 // Mock dependencies
 vi.mock('node:fs', () => ({
@@ -39,7 +39,12 @@ vi.mock('../../../npm.js', () => ({
   npm: {
     install: mockNpmInstall,
     list: mockNpmList,
-    info: mockNpmInfo,
+  },
+}));
+
+vi.mock('../../../registry.js', () => ({
+  registry: {
+    fetchLatestManifest: mockFetchLatest,
   },
 }));
 
@@ -59,9 +64,9 @@ describe('plugin install command', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockNpmList.mockReturnValue({ dependencies: {} });
-    mockNpmInfo.mockReturnValue({
+    mockFetchLatest.mockResolvedValue({
       description: 'Test plugin',
-      'dist-tags': { latest: '1.0.0' },
+      version: '1.0.0',
     });
   });
 

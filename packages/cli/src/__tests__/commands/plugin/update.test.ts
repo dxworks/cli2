@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 // Create mocks
 const mockNpmUpdate = vi.fn();
 const mockNpmInstall = vi.fn();
-const mockSpawnSync = vi.fn();
+const mockNpmList = vi.fn();
 
 // Mock dependencies
 vi.mock('node:fs', () => ({
@@ -19,15 +19,15 @@ vi.mock('node:fs', () => ({
   existsSync: vi.fn(),
 }));
 
-vi.mock('node:child_process', () => ({
-  execSync: vi.fn(() => '/usr/bin/npm'),
-  spawnSync: mockSpawnSync,
+vi.mock('@dxworks/common/src/logging.js', () => ({
+  log: { info: vi.fn(), error: vi.fn(), warn: vi.fn() },
 }));
 
 vi.mock('../../../npm.js', () => ({
   npm: {
     update: mockNpmUpdate,
     install: mockNpmInstall,
+    list: mockNpmList,
   },
 }));
 
@@ -85,11 +85,27 @@ describe('plugin update command', () => {
       expect(mockNpmInstall).toHaveBeenCalledWith('plugin-a@latest');
     });
 
-    it('should use ncu when updating all with --latest flag', async () => {
+    it('should install every installed plugin @latest when updating all with --latest', async () => {
+      mockNpmList.mockReturnValue({
+        dependencies: {
+          '@dxworks/plugin-a': { version: '1.0.0' },
+          '@dxworks/plugin-b': { version: '2.0.0' },
+        },
+      });
+
       await pluginUpdate.parseAsync(['node', 'test', '--latest']);
 
-      expect(mockSpawnSync).toHaveBeenCalled();
-      expect(mockNpmInstall).toHaveBeenCalled();
+      expect(mockNpmInstall).toHaveBeenCalledWith(
+        '@dxworks/plugin-a@latest @dxworks/plugin-b@latest',
+      );
+    });
+
+    it('should not run npm install with --latest when nothing is installed', async () => {
+      mockNpmList.mockReturnValue({});
+
+      await pluginUpdate.parseAsync(['node', 'test', '--latest']);
+
+      expect(mockNpmInstall).not.toHaveBeenCalled();
     });
   });
 });

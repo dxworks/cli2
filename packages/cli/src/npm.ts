@@ -1,5 +1,19 @@
 import { execaSync, type SyncOptions } from 'execa';
-import { npmExePath, pluginsFolder } from './utils.js';
+import { existsSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import path from 'node:path';
+import { pluginsFolder, pluginsPackage } from './utils.js';
+
+/**
+ * Path to the npm CLI bundled with @dxworks/cli (pinned in package.json).
+ * We run it with the current Node binary instead of whatever `npm` is on the
+ * user's PATH, so plugin installs behave the same on every machine.
+ */
+export const npmCliPath = path.join(
+  path.dirname(createRequire(import.meta.url).resolve('npm/package.json')),
+  'bin',
+  'npm-cli.js',
+);
 
 export interface NpmListDependency {
   version: string;
@@ -10,56 +24,57 @@ export type NpmListDependencies = Record<string, NpmListDependency>;
 
 export interface NpmListResult {
   dependencies?: NpmListDependencies;
-  [key: string]: unknown;
 }
 
-export interface NpmInfoResult {
-  name: string;
-  description: string;
-  'dist-tags': {
-    latest: string;
-    [key: string]: string;
-  };
-  versions: string[];
-  [key: string]: unknown;
-}
+export type NpmCommandOptions = Pick<SyncOptions, 'cwd' | 'stdio'>;
 
-export type NpmCommandOptions = Pick<SyncOptions, 'cwd' | 'stdio' | 'shell'>;
-
-/**
- * List installed packages
- * @param options - npm ls options
- * @param processOptions - Process execution options
- * @returns Parsed JSON result
- */
-export function list(
-  options = '--depth=0 --omit=dev --json',
-  processOptions?: NpmCommandOptions,
-): NpmListResult {
-  const result = npmCommand(`ls ${options}`, processOptions);
-  return JSON.parse(result);
+function readJson<T>(file: string): T {
+  return JSON.parse(readFileSync(file, 'utf-8')) as T;
 }
 
 /**
- * Get available versions for a module
- * @param module - Module name
- * @returns Array of version strings
+ * List installed plugins by reading ~/.dxw/plugins from disk.
+ * Equivalent to `npm ls --depth=0 --omit=dev --json`, without spawning npm.
+ * Dependencies declared in package.json but missing from node_modules are skipped.
+ * @param directory - Plugins folder
  */
-export function versionsFor(module: string): string[] {
-  const result = npmCommand(`info ${module} versions --json`);
-  return JSON.parse(result) as string[];
-}
+export function list(directory = pluginsFolder): NpmListResult {
+  const packageJsonPath =
+    directory === pluginsFolder
+      ? pluginsPackage
+      : path.join(directory, 'package.json');
+  if (!existsSync(packageJsonPath)) {
+    return {};
+  }
 
-/**
- * Get information about a module
- * @param module - Module name
- * @param field - Specific field to retrieve
- * @param json - Whether to parse as JSON
- * @returns Module information
- */
-export function info(module: string, field = '', json = true): NpmInfoResult {
-  const result = npmCommand(`info ${module} ${field} ${json ? '--json' : ''}`);
-  return JSON.parse(result);
+  const declared = Object.keys(
+    readJson<{ dependencies?: Record<string, string> }>(packageJsonPath)
+      .dependencies ?? {},
+  );
+  const lockPath = path.join(directory, 'package-lock.json');
+  const lockPackages = existsSync(lockPath)
+    ? (readJson<{ packages?: Record<string, { resolved?: string }> }>(lockPath)
+        .packages ?? {})
+    : {};
+
+  const dependencies: NpmListDependencies = {};
+  for (const name of declared) {
+    const modulePackageJson = path.join(
+      directory,
+      'node_modules',
+      name,
+      'package.json',
+    );
+    if (!existsSync(modulePackageJson)) {
+      continue;
+    }
+    dependencies[name] = {
+      version: readJson<{ version: string }>(modulePackageJson).version,
+      resolved: lockPackages[`node_modules/${name}`]?.resolved,
+    };
+  }
+
+  return Object.keys(dependencies).length > 0 ? { dependencies } : {};
 }
 
 /**
@@ -159,8 +174,8 @@ export function npmCommand(args: string, options?: NpmCommandOptions): string {
   const mergedOptions = { ...defaultOptions, ...options };
 
   const result = execaSync(
-    npmExePath,
-    args.split(' ').filter(Boolean),
+    process.execPath,
+    [npmCliPath, ...args.split(' ').filter(Boolean)],
     mergedOptions,
   );
   return typeof result.stdout === 'string' ? result.stdout : '';
@@ -168,8 +183,6 @@ export function npmCommand(args: string, options?: NpmCommandOptions): string {
 
 export const npm = {
   list,
-  versionsFor,
-  info,
   install,
   npmCommand,
   update,
