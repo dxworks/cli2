@@ -27,7 +27,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write # push the release commit and tags, create GitHub releases
+  contents: write # create GitHub releases (the push itself uses the deploy key)
 
 jobs:
   release:
@@ -43,6 +43,10 @@ jobs:
           ref: main
           fetch-depth: 0 # nx release needs the full history and tags
           filter: tree:0
+          # Push the release commit and tags over SSH with a deploy key: the
+          # main ruleset lets deploy keys bypass "PR required" and status checks,
+          # which GITHUB_TOKEN can't. The key lives in the release environment.
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
 
       - uses: pnpm/action-setup@v6
         with:
