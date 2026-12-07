@@ -32,6 +32,9 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # NPM_TOKEN lives in this environment. Its required reviewers approve each
+    # release, and its branch rule limits it to main.
+    environment: release
     env:
       HUSKY: '0' # no git hooks for the release commit
     steps:
