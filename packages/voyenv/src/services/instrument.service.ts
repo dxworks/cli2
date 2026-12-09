@@ -61,12 +61,16 @@ export class InstrumentService {
       barCompleteChar: Presets.shades_classic.barCompleteChar,
       barIncompleteChar: Presets.shades_classic.barIncompleteChar,
     });
-    const found = await Promise.all(
-      instruments.map((instrument) =>
-        this.downloadAndUnzip(instrument, multiProgressBar),
-      ),
-    );
-    multiProgressBar.stop();
+    let found: (TagDetails | null)[];
+    try {
+      found = await Promise.all(
+        instruments.map((instrument) =>
+          this.downloadAndUnzip(instrument, multiProgressBar),
+        ),
+      );
+    } finally {
+      multiProgressBar.stop();
+    }
     // A missing instrument fails the install instead of leaving it out silently
     const missing = instruments.filter((_, i) => !found[i]);
     if (missing.length)
@@ -161,9 +165,14 @@ export class InstrumentService {
         instrument.asset,
         this.platform,
       );
+      const asset = assets.find((it) => it.name === picked.name);
+      // The release exists but lacks the file: say so, not "no release found"
+      if (!asset)
+        throw new Error(
+          `Asset ${picked.name} not found in ${instrument.name} ${tag}`,
+        );
       return {
-        downloadUrl: assets.find((it) => it.name === picked.name)
-          ?.browser_download_url,
+        downloadUrl: asset.browser_download_url,
         asset: picked.name,
         perPlatform: picked.perPlatform,
       };
