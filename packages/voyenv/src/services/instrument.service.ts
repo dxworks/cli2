@@ -1,4 +1,5 @@
 import { InstrumentConfig } from '../model/voyenv.js';
+import { pickAsset, Platform } from '../platform.js';
 import path from 'node:path';
 import semver, { rcompare, SemVer } from 'semver';
 import { Octokit } from 'octokit';
@@ -20,21 +21,38 @@ import {
 interface TagDetails {
   tag: string | undefined;
   downloadUrl: string | undefined;
+  /** The release file taken; undefined for a source zipball (no asset in voyenv.yml) */
+  asset?: string;
+  perPlatform?: boolean;
+}
+
+/** What was installed for one instrument */
+export interface InstalledInstrument {
+  name: string;
+  tag?: string;
+  /** asset from voyenv.yml */
+  asset?: string;
+  /** asset actually downloaded: its platform zip, or `asset` */
+  picked?: string;
+  perPlatform: boolean;
 }
 
 export class InstrumentService {
   private readonly instrumentsDir: string;
   private octokit: Octokit;
+  private readonly platform?: Platform;
 
-  constructor(octokit: Octokit, directory = '.') {
+  /** With a platform, each instrument's `<asset stem>-<platform>.zip` is taken when its release has one */
+  constructor(octokit: Octokit, directory = '.', platform?: Platform) {
     this.octokit = octokit;
+    this.platform = platform;
     this.instrumentsDir = path.resolve(directory, 'instruments');
     fs.mkdirSync(this.instrumentsDir, { recursive: true });
   }
 
   public async downloadInstruments(
     instruments: InstrumentConfig[],
-  ): Promise<void> {
+  ): Promise<InstalledInstrument[]> {
     const multiProgressBar = new MultiBar({
       clearOnComplete: false,
       hideCursor: true,
@@ -55,12 +73,19 @@ export class InstrumentService {
       throw new Error(
         `No release found for: ${missing.map((it) => it.name).join(', ')}`,
       );
+    return instruments.map((instrument, i) => ({
+      name: instrument.name,
+      tag: found[i]?.tag,
+      asset: instrument.asset,
+      picked: found[i]?.asset,
+      perPlatform: found[i]?.perPlatform ?? false,
+    }));
   }
 
   private async downloadAndUnzip(
     instrument: InstrumentConfig,
     multiProgressBar: cliProgress.MultiBar,
-  ): Promise<boolean> {
+  ): Promise<TagDetails | null> {
     const singleBar = multiProgressBar.create(100, 0, {
       name: instrument.name,
       state: 'Getting Version',
@@ -90,10 +115,10 @@ export class InstrumentService {
       });
       fs.rmSync(zipFileName);
       singleBar?.update({ name: instrument.name, state: 'Done' });
-      return true;
+      return tagDetails;
     } else {
       singleBar?.update({ name: instrument.name, state: 'No release found' });
-      return false;
+      return null;
     }
   }
 
@@ -117,37 +142,43 @@ export class InstrumentService {
       .find(isNotNullNorUndefined)?.raw;
     if (tag == null) return null;
 
-    const downloadUrl = await this.getDownloadUrl(instrument, data, tag);
-
-    return {
-      tag,
-      downloadUrl,
-    };
+    return { tag, ...(await this.getDownload(instrument, data, tag)) };
   }
 
-  private async getDownloadUrl(
+  /** The file to download: the asset from voyenv.yml (or its platform zip), else the source zipball */
+  private async getDownload(
     instrument: InstrumentConfig,
     releases: {
       tag_name: string;
       assets: { name: string; browser_download_url: string }[];
     }[],
     tag: string,
-  ) {
-    if (instrument.asset)
-      return releases
-        .find((it) => it.tag_name === tag)
-        ?.assets.find((it) => it.name === instrument.asset)
-        ?.browser_download_url;
-    else {
+  ): Promise<Omit<TagDetails, 'tag'>> {
+    if (instrument.asset) {
+      const assets = releases.find((it) => it.tag_name === tag)?.assets ?? [];
+      const picked = pickAsset(
+        assets.map((it) => it.name),
+        instrument.asset,
+        this.platform,
+      );
+      return {
+        downloadUrl: assets.find((it) => it.name === picked.name)
+          ?.browser_download_url,
+        asset: picked.name,
+        perPlatform: picked.perPlatform,
+      };
+    } else {
       const [owner, repo] = extractOwnerAndRepo(instrument.name);
 
-      return (
-        await this.octokit.rest.repos.downloadZipballArchive({
-          owner,
-          repo,
-          ref: tag,
-        })
-      ).url;
+      return {
+        downloadUrl: (
+          await this.octokit.rest.repos.downloadZipballArchive({
+            owner,
+            repo,
+            ref: tag,
+          })
+        ).url,
+      };
     }
   }
 
@@ -168,11 +199,11 @@ export class InstrumentService {
 
       return {
         tag: instrumentConfig.tag,
-        downloadUrl: await this.getDownloadUrl(
+        ...(await this.getDownload(
           instrumentConfig,
           [release],
           instrumentConfig.tag,
-        ),
+        )),
       };
     }
   }
