@@ -2,4 +2,5 @@
 
 import { voyenvCommand } from './voyenv.js';
 
-voyenvCommand.parse(process.argv);
+// Awaited so that an operation that never finishes (e.g. a dropped download) exits non-zero
+await voyenvCommand.parseAsync(process.argv);
