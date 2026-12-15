@@ -1,8 +1,16 @@
+import { defaultServerConditions } from 'vite';
 import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   resolve: {
     conditions: ['@cli-new/source'],
+  },
+  // Tests run in the node environment, which reads the ssr conditions: without
+  // these, workspace packages resolve to dist and the tests need a build first.
+  ssr: {
+    resolve: {
+      conditions: ['@cli-new/source', ...defaultServerConditions],
+    },
   },
   test: {
     globals: true,
