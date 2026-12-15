@@ -19,6 +19,7 @@ import {
   voyagerAssetName,
 } from '../constants.js';
 import { getAssetFile } from '../utils.js';
+import { pickAsset, PickedAsset, Platform } from '../platform.js';
 import semver, { rcompare, SemVer } from 'semver';
 
 export class VoyagerService {
@@ -30,15 +31,17 @@ export class VoyagerService {
     this.directory = directory;
   }
 
+  /**
+   * Installs the engine zip of `voyagerVersion`: the release's `<asset stem>-<platform>.zip` when
+   * a platform is given and the release has it, else `voyagerAsset` (or the release's first file).
+   * A draft release is read too when the token can see it (V2 before it is published).
+   */
   public async downloadAndInstallVoyager(
     voyagerVersion: string,
     voyagerAsset?: string,
-  ): Promise<void> {
-    const release = await this.octokit.rest.repos.getReleaseByTag({
-      owner: dxworks,
-      repo: voyager,
-      tag: voyagerVersion,
-    });
+    platform?: Platform,
+  ): Promise<PickedAsset> {
+    const release = await this.findRelease(voyagerVersion);
 
     const progressBar = new SingleBar(
       {
@@ -47,21 +50,29 @@ export class VoyagerService {
       Presets.shades_classic,
     );
 
-    // The asset named in voyenv.yml, or the release's first file
-    const asset = voyagerAsset
-      ? release.data.assets.find((it) => it.name === voyagerAsset)
-      : release.data.assets[0];
+    const names = release.assets.map((it) => it.name);
+    // The asset named in voyenv.yml, or the release's first file; with a platform, its platform zip
+    const base = voyagerAsset ?? (platform ? voyagerAssetName : names[0]);
+    const picked = pickAsset(names, base, platform);
+    const asset = release.assets.find((it) => it.name === picked.name);
     if (!asset)
       throw new Error(
-        `Asset ${voyagerAsset} not found in Voyager release ${voyagerVersion}`,
+        `Asset ${picked.name} not found in Voyager release ${voyagerVersion}`,
+      );
+    if (platform && !picked.perPlatform)
+      log.warn(
+        `${voyagerVersion} has no ${picked.name.replace(/\.zip$/, '')}-${platform}.zip: the package gets every platform's engine programs`,
       );
 
-    const voyagerArchive = await downloadFile(
-      asset.browser_download_url,
-      path.resolve(this.directory, voyagerAssetName),
-      { action: 'Downloading' },
-      progressBar,
-    );
+    const target = path.resolve(this.directory, voyagerAssetName);
+    const voyagerArchive = release.draft
+      ? await this.downloadDraftAsset(asset.id, target)
+      : await downloadFile(
+          asset.browser_download_url,
+          target,
+          { action: 'Downloading' },
+          progressBar,
+        );
     progressBar?.update({ action: 'Unzipping' });
     await unzip(voyagerArchive, {
       path: this.directory,
@@ -94,7 +105,53 @@ export class VoyagerService {
     });
     fs.chmodSync(path.resolve(this.directory, 'voyager.sh'), '755');
     progressBar.stop();
+    return picked;
   }
+
+  /** The published release with this tag, else a draft with it (visible only with a token that has push access) */
+  private async findRelease(tag: string): Promise<VoyagerRelease> {
+    try {
+      const { data } = await this.octokit.rest.repos.getReleaseByTag({
+        owner: dxworks,
+        repo: voyager,
+        tag,
+      });
+      return data;
+    } catch (e) {
+      if ((e as { status?: number }).status !== 404) throw e;
+    }
+    const drafts = await this.octokit.paginate(
+      this.octokit.rest.repos.listReleases,
+      { owner: dxworks, repo: voyager, per_page: 100 },
+    );
+    const draft = drafts.find((it) => it.draft && it.tag_name === tag);
+    if (!draft)
+      throw new Error(
+        `No Voyager release ${tag} (a draft is found only with a token that can see it, e.g. GH_TOKEN)`,
+      );
+    log.info(`Voyager ${tag} is a draft: reading it with the token`);
+    return draft;
+  }
+
+  /** A draft's files have no public download link: fetch through the API with the token */
+  private async downloadDraftAsset(
+    assetId: number,
+    target: string,
+  ): Promise<string> {
+    const { data } = await this.octokit.rest.repos.getReleaseAsset({
+      owner: dxworks,
+      repo: voyager,
+      asset_id: assetId,
+      headers: { accept: 'application/octet-stream' },
+    });
+    fs.writeFileSync(target, Buffer.from(data as unknown as ArrayBuffer));
+    return target;
+  }
+}
+
+interface VoyagerRelease {
+  draft: boolean;
+  assets: { id: number; name: string; browser_download_url: string }[];
 }
 
 export async function getLatestVoyagerVersion(): Promise<string> {

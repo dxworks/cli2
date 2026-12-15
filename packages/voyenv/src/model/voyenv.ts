@@ -15,6 +15,8 @@ export interface RuntimeConfig {
 
 export interface Voyenv {
   name: string;
+  /** The voyenv version this file is meant for (CI installs exactly this one) */
+  voyenv_version?: string;
   voyager_version: string;
   voyager_asset?: string;
   instruments: InstrumentConfig[];

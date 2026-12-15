@@ -49,6 +49,7 @@
   },
   "dependencies": {
     "@dxworks/common": "workspace:*",
+    "archiver": "^8.0.0",
     "chalk": "^5.6.2",
     "cli-progress": "^3.12.0",
     "commander": "^14.0.3",
@@ -62,6 +63,7 @@
     "postbuild": "node -e \"require('node:fs').cpSync('src/assets','dist/assets',{recursive:true})\""
   },
   "devDependencies": {
+    "@types/archiver": "^8.0.0",
     "@types/cli-progress": "^3.11.6",
     "@types/semver": "^7.8.0",
     "@types/string-template": "^1.0.7"
